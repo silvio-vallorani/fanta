@@ -374,10 +374,18 @@ Messaggio per ogni agente, cambiando il nome:
 Sei impl-1. Lavora su un branch tuo. Prendi il prossimo ticket della bacheca
 shortribs mvp. Se dipende da altri ticket, integra prima i loro commit.
 Completa il ticket, esegui i test, fai il commit e chiudilo indicando branch
-e commit nella resolution. Ripeti finché non ci sono ticket pronti.
+e commit nella resolution. Dopo ogni chiusura libera SEMPRE la memoria
+temporanea usata per quel ticket: ferma i processi che hai avviato ed elimina
+i file temporanei che hai creato, in /tmp e nella tua cartella scratchpad.
+Non toccare file o processi di altri agenti. Solo dopo passa al ticket
+successivo. Ripeti finché non ci sono ticket pronti.
 ```
 
 Un agente si ferma anche quando i ticket rimasti sono bloccati. Quando si sbloccano, digli di riprendere.
+
+#### Regola: ticket chiuso, memoria temporanea liberata
+
+Vale sempre, anche per l'ultimo ticket. Spesso `/tmp` sta in RAM ed è condivisa tra gli agenti: se si riempie, i comandi di tutti falliscono con "No space left on device". Controlla lo spazio con `df -h /tmp`. Prima di chiudere il ticket, sposta nel repository i file da conservare.
 
 ## Ridurre il contesto MCP con mcpocus
 
