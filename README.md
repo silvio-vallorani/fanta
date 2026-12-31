@@ -6,7 +6,7 @@ Aggiornata al 31 dicembre 2026.
 
 Prima si mette alla prova l'idea, poi si verifica con persone vere, e solo dopo si costruisce con più agenti.
 
-1. Crea la cartella del progetto e aprila in cicoria.
+1. Installa gli strumenti, poi crea un repository dedicato al progetto e aprilo in cicoria.
 2. Fatti interrogare sull'idea con `/grill-with-docs`, rispondendo anche a voce.
 3. Salva decisioni e ipotesi in `docs/validation.md`.
 4. Verifica fuori da Claude l'ipotesi più rischiosa.
@@ -15,6 +15,9 @@ Prima si mette alla prova l'idea, poi si verifica con persone vere, e solo dopo 
 
 | Strumento | A cosa serve | Quando |
 | --- | --- | --- |
+| [git](https://git-scm.com) | Registra la storia del progetto | Sempre, obbligatorio |
+| [gh](https://cli.github.com) | Crea il repository e le pull request su GitHub | Sempre, obbligatorio |
+| [GitButler](https://gitbutler.com) (`but`) | Gestisce branch e commit di più agenti | Sempre, obbligatorio |
 | [cicoria](https://simonevellei.com/cicoria/docs.html) | Tiene più sessioni di agenti in un solo terminale | Sempre |
 | [grill-with-docs](https://github.com/mattpocock/skills) | Ti intervista su un piano e scrive glossario e decisioni | Idea e MVP |
 | [tinyasr-mic](https://simonevellei.com/tinyasr-mic) | Trascrive la voce in locale | Risposte lunghe |
@@ -25,19 +28,86 @@ Prima si mette alla prova l'idea, poi si verifica con persone vere, e solo dopo 
 
 ## Preparazione, una volta sola
 
-Sul PC attuale strumenti e microfono funzionano già. Restano da fare tre cose: collegare shortribs a Claude Code, creare il comando con l'avviso sonoro e attivare la regola di scrittura chiara. mcpocus è facoltativo e ha una [sezione a parte](#ridurre-il-contesto-mcp-con-mcpocus).
+Questa sezione parte da zero. Segui i passaggi nell'ordine. mcpocus è facoltativo e ha una [sezione a parte](#ridurre-il-contesto-mcp-con-mcpocus).
 
-### Collegare shortribs
+Ti servono:
+
+- Ubuntu 22.04 o successivo, su Linux oppure in Windows con WSL2;
+- un account [GitHub](https://github.com/signup);
+- un account Claude con accesso a Claude Code;
+- un microfono, solo se vuoi dettare.
+
+Se usi Windows e non hai WSL, apri PowerShell come amministratore, esegui `wsl --install` e riavvia il PC. Poi apri Ubuntu: tutti i comandi della guida vanno eseguiti lì.
+
+### Installare gli strumenti
+
+Inizia dai pacchetti di sistema, da GitButler e da Claude Code:
 
 ```bash
-claude mcp add --scope user shortribs -- shortribs mcp
+sudo apt update
+sudo apt install git gh curl jq libasound2-plugins
+curl -fsSL https://gitbutler.com/install.sh | sh
+curl -fsSL https://claude.ai/install.sh | bash
 ```
 
-Con `--scope user` vale per tutti i progetti e i worktree. Le sessioni di Claude Code già aperte vanno riavviate.
+Aggiungi `~/.local/bin` al `PATH`, perché molti di questi strumenti si installano lì:
+
+```bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+source ~/.bashrc
+```
+
+Imposta la tua identità in git e accedi a GitHub e a Claude:
+
+```bash
+git config --global user.name "Nome Cognome"
+git config --global user.email "nome@example.com"
+gh auth login
+claude
+```
+
+Completa l'accesso a Claude Code nel browser, poi esci con `/exit`. Controlla l'installazione con `git --version`, `gh auth status`, `but --version` e `claude --version`.
+
+Infine installa gli altri strumenti:
+
+```bash
+curl -fsSL https://simonevellei.com/cicoria/install.sh | sh
+curl -fsSL https://simonevellei.com/shortribs/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/henomis/tinyasr-mic/main/install.sh | sh
+tinyasr-mic setup it en
+```
+
+`grill-with-docs` ha bisogno anche di `grilling` e `domain-modeling`: da sola non funziona.
+
+```bash
+git clone --depth 1 https://github.com/mattpocock/skills /tmp/mp-skills
+mkdir -p ~/.claude/skills
+cp -r /tmp/mp-skills/skills/engineering/{grill-with-docs,domain-modeling} /tmp/mp-skills/skills/productivity/grilling ~/.claude/skills/
+```
+
+### Microfono in WSL
+
+Salta questo passaggio se usi Linux senza WSL. WSL2 non vede il microfono come hardware, ma WSLg lo espone tramite PulseAudio: il pacchetto `libasound2-plugins`, già installato, collega a quel server ALSA, usato da tinyasr-mic.
+
+```bash
+cat > ~/.asoundrc <<'EOF'
+pcm.!default {
+    type pulse
+    server "unix:/mnt/wslg/PulseServer"
+}
+ctl.!default {
+    type pulse
+    server "unix:/mnt/wslg/PulseServer"
+}
+EOF
+tinyasr-mic --max-seconds 10 it
+```
+
+Il comando sovrascrive un eventuale `~/.asoundrc` esistente e cambia l'audio predefinito di tutti i programmi ALSA in WSL.
 
 ### Avviso sonoro per iniziare a parlare
 
-tinyasr-mic non segnala quando inizia ad ascoltare. Il comando `listen` avvia l'ascolto e un secondo dopo fa suonare un bip tramite Windows: parla dopo il bip.
+tinyasr-mic non segnala quando inizia ad ascoltare. Il comando `listen` avvia l'ascolto e un secondo dopo fa suonare un bip: parla dopo il bip. In WSL il suono passa da Windows, altrove dal terminale.
 
 ```bash
 mkdir -p ~/.local/bin
@@ -69,11 +139,40 @@ When I write "ascoltami N secondi" or "listen for N seconds", run `listen N` wit
 EOF
 ```
 
-La regola vale dalle sessioni aperte dopo la modifica. Se non senti il bip, controlla volume e uscita audio di Windows.
+La regola vale dalle sessioni aperte dopo la modifica. Se non senti il bip, controlla volume e uscita audio di Windows, o l'avviso sonoro del terminale su Linux.
+
+### git, gh e GitButler in Claude Code
+
+Collega GitButler a Claude Code:
+
+```bash
+but agent setup
+```
+
+La procedura guidata installa la skill `gitbutler` e scrive le regole di lavoro per gli agenti. Scegli Claude Code e l'installazione globale, così valgono in ogni progetto. Poi riavvia le sessioni aperte.
+
+| Strumento | Cosa usa Claude Code |
+| --- | --- |
+| GitButler | Skill `gitbutler` e regole globali: Claude usa `but` per branch, commit e push |
+| git | Nessuna aggiunta: Claude lo esegue dal terminale quando `but` non basta |
+| gh | Nessuna aggiunta: Claude lo esegue dal terminale con il tuo accesso, per issue, pull request e CI |
+
+Due plugin ufficiali sembrano adatti, ma qui non servono:
+
+- **`commit-commands`:** i suoi comandi usano `git commit` e `git push`, in contrasto con le regole di GitButler.
+- **`github`:** collega il server MCP di GitHub, che per l'uso normale ripete ciò che fa `gh`. Se ti serve per letture in serie, segui l'[esempio in doppia versione](#esempio-github-in-doppia-versione).
+
+### Collegare shortribs
+
+```bash
+claude mcp add --scope user shortribs -- shortribs mcp
+```
+
+Con `--scope user` vale per tutti i progetti e i worktree. Le sessioni di Claude Code già aperte vanno riavviate.
 
 ### Ponytail e caveman in ogni progetto
 
-Sono due plugin di Claude Code con compiti diversi: [ponytail](https://github.com/DietrichGebert/ponytail) riduce il codice scritto, [caveman](https://github.com/JuliusBrussee/caveman) accorcia le risposte. Sul PC attuale sono già installati per tutti i progetti. Su un'altra macchina:
+Sono due plugin di Claude Code con compiti diversi: [ponytail](https://github.com/DietrichGebert/ponytail) riduce il codice scritto, [caveman](https://github.com/JuliusBrussee/caveman) accorcia le risposte. Installali così:
 
 ```bash
 claude plugin marketplace add DietrichGebert/ponytail
@@ -139,57 +238,25 @@ jq '.hooks.SubagentStart += [{"hooks": [{"type": "command", "command":
 
 Riavvia le sessioni aperte. L'unica eccezione è il subagente `web-fetch`, che ignora gli hook personali: il suo rapporto arriva comunque a Claude, che applica la regola quando ti risponde.
 
-### Microfono in WSL
-
-Questo passaggio è già fatto sul PC attuale. WSL2 non vede il microfono come hardware, ma WSLg lo espone tramite PulseAudio: serve un plugin che colleghi ALSA, usato da tinyasr-mic, a quel server.
-
-```bash
-sudo apt install libasound2-plugins
-cat > ~/.asoundrc <<'EOF'
-pcm.!default {
-    type pulse
-    server "unix:/mnt/wslg/PulseServer"
-}
-ctl.!default {
-    type pulse
-    server "unix:/mnt/wslg/PulseServer"
-}
-EOF
-tinyasr-mic --max-seconds 10 it
-```
-
-Il comando sovrascrive un eventuale `~/.asoundrc` esistente e cambia l'audio predefinito di tutti i programmi ALSA in WSL.
-
-### Installare gli strumenti su un'altra macchina
-
-```bash
-curl -fsSL https://simonevellei.com/cicoria/install.sh | sh
-curl -fsSL https://simonevellei.com/shortribs/install.sh | sh
-curl -fsSL https://raw.githubusercontent.com/henomis/tinyasr-mic/main/install.sh | sh
-tinyasr-mic setup it en
-```
-
-`grill-with-docs` ha bisogno anche di `grilling` e `domain-modeling`: da sola non funziona.
-
-```bash
-git clone --depth 1 https://github.com/mattpocock/skills /tmp/mp-skills
-mkdir -p ~/.claude/skills
-cp -r /tmp/mp-skills/skills/engineering/{grill-with-docs,domain-modeling} /tmp/mp-skills/skills/productivity/grilling ~/.claude/skills/
-```
-
 ## Creare il progetto
 
-Il progetto deve essere un repository git con almeno un commit: shortribs salva la bacheca nella cartella git e i worktree partono da un commit.
+Ogni progetto ha bisogno di un **repository dedicato**, in locale e su GitHub. Non metterlo in una sottocartella di un altro repository: bacheca, branch e pull request si mescolerebbero.
+
+Il repository deve avere almeno un commit e un remoto. shortribs salva la bacheca nella cartella git, i worktree partono da un commit e GitButler usa il branch principale del remoto come base.
 
 ```bash
 mkdir -p ~/projects/nome-progetto && cd ~/projects/nome-progetto
-git init
+git init -b main
 echo "# Nome progetto" > README.md
 git add README.md && git commit -m "Initial commit"
+gh repo create nome-progetto --private --source . --push
+but status
 cicoria
 ```
 
-Tieni il progetto nel file system di WSL, non sotto `/mnt/c`, dove git è lento. cicoria apre una sessione con l'agente predefinito, Claude Code: quello che scrivi va a lui.
+`gh repo create` crea il repository privato su GitHub e carica il primo commit. Se `but status` risponde "No target branch is configured", esegui `but config target origin/main`.
+
+In WSL tieni il progetto nel file system di Linux, non sotto `/mnt/c`, dove git è lento. cicoria apre una sessione con l'agente predefinito, Claude Code: quello che scrivi va a lui.
 
 Per parlare a cicoria premi `ctrl+a`, poi un tasto:
 
@@ -334,7 +401,7 @@ Serve Go 1.26 o successivo. Senza Go, scarica il programma dalle [release](https
 
 ### Esempio: GitHub in doppia versione
 
-Se per GitHub ti basta il comando `gh`, non aggiungere nessun server. Altrimenti crea un comando che avvia il server ufficiale con Docker. Il token viene letto da `gh` a ogni avvio, quindi non finisce nella configurazione.
+Se per GitHub ti basta il comando `gh`, non aggiungere nessun server. Altrimenti installa [Docker](https://docs.docker.com/engine/install/) e crea un comando che avvia il server ufficiale. Il token viene letto da `gh` a ogni avvio, quindi non finisce nella configurazione.
 
 ```bash
 cat > ~/.local/bin/github-mcp <<'EOF'
@@ -439,7 +506,7 @@ Claude Code ha un proprio [Code Mode](https://code.claude.com/docs/en/code-mode)
 
 | Problema | Cosa fare |
 | --- | --- |
-| La trascrizione è vuota | Parla dopo il bip e controlla il microfono predefinito di Windows. Se resta vuota, esegui `wsl --shutdown` da PowerShell: chiude tutte le sessioni WSL |
+| La trascrizione è vuota | Parla dopo il bip e controlla il microfono predefinito del sistema. In WSL, se resta vuota, esegui `wsl --shutdown` da PowerShell: chiude tutte le sessioni WSL |
 | L'intervista fa tutte le domande insieme, senza consigli | Chiedi a Claude se ha caricato `grilling` e `domain-modeling` |
 | shortribs risponde "no default database" | Sei fuori da un repository git |
 | shortribs risponde "already holds ticket" | Due agenti hanno lo stesso nome, o uno non ha chiuso il suo ticket |
@@ -448,5 +515,5 @@ Claude Code ha un proprio [Code Mode](https://code.claude.com/docs/en/code-mode)
 | mcpocus non si collega | Avvia a mano il comando dopo `--`: mcpocus si chiude se anche un solo server collegato non risponde |
 
 - **shortribs:** un ticket chiuso non si riapre e la bacheca non finisce nei commit. Le decisioni durature vanno nei file del progetto.
-- **Privacy:** la voce resta sul PC, ma il testo trascritto nella chat arriva ad Anthropic come ogni messaggio.
+- **Privacy:** la voce resta sul tuo computer, ma il testo trascritto nella chat arriva ad Anthropic come ogni messaggio.
 - **Dettatura in cicoria:** il sito di tinyasr-mic cita l'opzione `dictate_command`, ma cicoria v0.8.0 non la contiene. Per ora usa `listen`.
