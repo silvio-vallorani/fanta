@@ -28,7 +28,7 @@ Prima si mette alla prova l'idea, poi si verifica con persone vere, e solo dopo 
 
 ## Preparazione, una volta sola
 
-Questa sezione parte da zero. Segui i passaggi nell'ordine. mcpocus è facoltativo e ha una [sezione a parte](#ridurre-il-contesto-mcp-con-mcpocus).
+Nessuno script copre questa sezione: esegui i comandi a mano. Si parte da zero. Segui i passaggi nell'ordine. mcpocus è facoltativo e ha una [sezione a parte](#ridurre-il-contesto-mcp-con-mcpocus).
 
 Ti servono:
 
@@ -238,11 +238,37 @@ jq '.hooks.SubagentStart += [{"hooks": [{"type": "command", "command":
 
 Riavvia le sessioni aperte. L'unica eccezione è il subagente `web-fetch`, che ignora gli hook personali: il suo rapporto arriva comunque a Claude, che applica la regola quando ti risponde.
 
-## Creare il progetto
+## Coperto dagli script
+
+Qui trovi tutto ciò che `bootstrap.sh` fa al posto tuo. Il resto della guida va fatto a mano.
+
+### Creare il progetto
 
 Ogni progetto ha bisogno di un **repository dedicato**, in locale e su GitHub. Non metterlo in una sottocartella di un altro repository: bacheca, branch e pull request si mescolerebbero.
 
 Il repository deve avere almeno un commit e un remoto. shortribs salva la bacheca nella cartella git, i worktree partono da un commit e GitButler usa il branch principale del remoto come base.
+
+Il modo più rapido è lo script [`bootstrap.sh`](bootstrap.sh). Dalla cartella di questa guida esegui:
+
+```bash
+./bootstrap.sh
+```
+
+Lo script chiede link del repository, cartella locale, nome ed e-mail del committer. Se il repository non esiste o è vuoto, chiede anche il titolo; se deve crearlo, chiede la visibilità. Prima di modificare qualcosa mostra un riepilogo e aspetta la tua conferma. Nome ed e-mail valgono solo per quel progetto.
+
+Dopo la conferma, lo script:
+
+1. crea il repository su GitHub, se non esiste;
+2. lo clona nella cartella scelta;
+3. imposta nome ed e-mail del committer;
+4. fa il primo commit e il push su `main`, se il repository è vuoto;
+5. imposta il branch di base di GitButler.
+
+Si ferma se la cartella non è vuota o si trova dentro un altro repository.
+
+### Gli stessi passaggi a mano
+
+Ti servono solo se non usi lo script. L'identità del committer qui è quella globale di git.
 
 ```bash
 mkdir -p ~/projects/nome-progetto && cd ~/projects/nome-progetto
@@ -256,7 +282,15 @@ cicoria
 
 `gh repo create` crea il repository privato su GitHub e carica il primo commit. Se `but status` risponde "No target branch is configured", esegui `but config target origin/main`.
 
-In WSL tieni il progetto nel file system di Linux, non sotto `/mnt/c`, dove git è lento. cicoria apre una sessione con l'agente predefinito, Claude Code: quello che scrivi va a lui.
+In WSL tieni il progetto nel file system di Linux, non sotto `/mnt/c`, dove git è lento.
+
+## Pratiche di lavoro da adottare
+
+Nessuno script applica queste pratiche: dipendono da te e dai messaggi che mandi agli agenti.
+
+### Lavorare in cicoria
+
+Apri cicoria dalla cartella del progetto con `cicoria`. cicoria apre una sessione con l'agente predefinito, Claude Code: quello che scrivi va a lui.
 
 Per parlare a cicoria premi `ctrl+a`, poi un tasto:
 
@@ -270,11 +304,11 @@ Per parlare a cicoria premi `ctrl+a`, poi un tasto:
 | `o` | Elenca i worktree |
 | `?` | Tutti i tasti |
 
-## Validare l'idea
+### Validare l'idea
 
 `/grill-with-docs` mette alla prova il ragionamento, non la domanda di mercato. Serve a scoprire quali ipotesi verificare con utenti o dati reali.
 
-### 1. Avvia l'intervista
+#### 1. Avvia l'intervista
 
 ```text
 /grill-with-docs Voglio validare un'idea prima di costruire qualsiasi cosa.
@@ -288,18 +322,18 @@ ipotesi più rischiose. Niente architettura né tecnologie per ora.
 Sfidami, e consigliami di abbandonare l'idea se è debole.
 ```
 
-### 2. Rispondi per numero
+#### 2. Rispondi per numero
 
 Esempio: `Q1 sì, Q2 no perché..., Q3 non lo so`. Un "sì" accetta la risposta consigliata. Meglio "non lo so" che tirare a indovinare: ogni dubbio è un'ipotesi da verificare.
 
-### 3. Usa la voce per le risposte lunghe
+#### 3. Usa la voce per le risposte lunghe
 
 - **Tramite Claude:** scrivi `ascoltami 30 secondi` e parla dopo il bip.
 - **Da solo:** scrivi `! listen 30` nel prompt di Claude Code e parla dopo il bip. La trascrizione entra nella conversazione.
 
 Di' il numero della domanda a parole: "domanda uno sì, domanda due no perché...". Ricontrolla nomi di file, comandi e termini inglesi, che possono uscire sbagliati.
 
-### 4. Salva il risultato prima di chiudere
+#### 4. Salva il risultato prima di chiudere
 
 La skill scrive solo i termini in `GLOSSARY.md` e le decisioni importanti in `docs/adr/`. Il resto rimane nella chat, quindi chiedi:
 
@@ -308,11 +342,11 @@ Scrivi docs/validation.md: decisioni prese, ipotesi ordinate per rischio,
 il test più economico per ciascuna e la soglia per proseguire o abbandonare.
 ```
 
-### 5. Fai il test più rischioso
+#### 5. Fai il test più rischioso
 
 Fallo fuori da Claude: interviste, una landing page, una prevendita o il servizio svolto a mano. Se il risultato non raggiunge la soglia, fermati o cambia idea.
 
-### 6. Definisci l'MVP
+#### 6. Definisci l'MVP
 
 Se l'idea regge, apri una nuova sessione:
 
@@ -323,7 +357,7 @@ Ora interrogami su cosa includere nell'MVP.
 
 Alla fine chiedi: `Scrivi docs/mvp.md con ambito, esclusioni e criteri di accettazione.` Poi fai il commit di questi file: un worktree nuovo contiene solo ciò che git traccia.
 
-## Costruire con shortribs
+### Costruire con shortribs
 
 shortribs conviene da due agenti in su. Con uno solo basta chiedere a Claude di realizzare `docs/mvp.md`.
 
