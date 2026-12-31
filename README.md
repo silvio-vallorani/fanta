@@ -19,10 +19,13 @@ Prima si mette alla prova l'idea, poi si verifica con persone vere, e solo dopo 
 | [grill-with-docs](https://github.com/mattpocock/skills) | Ti intervista su un piano e scrive glossario e decisioni | Idea e MVP |
 | [tinyasr-mic](https://simonevellei.com/tinyasr-mic) | Trascrive la voce in locale | Risposte lunghe |
 | [shortribs](https://simonevellei.com/shortribs/docs.html) | Bacheca di ticket condivisa tra agenti | Costruzione, con due o più agenti |
+| [ponytail](https://github.com/DietrichGebert/ponytail) | Fa scrivere a Claude solo il codice necessario | Sempre |
+| [caveman](https://github.com/JuliusBrussee/caveman) | Accorcia le risposte di Claude | Sempre |
+| [mcpocus](https://github.com/henomis/mcpocus) | Riduce i dati MCP che entrano nella conversazione | Server MCP con molti dati |
 
 ## Preparazione, una volta sola
 
-Sul PC attuale strumenti e microfono funzionano già. Restano da fare due cose: collegare shortribs a Claude Code e creare il comando con l'avviso sonoro.
+Sul PC attuale strumenti e microfono funzionano già. Restano da fare tre cose: collegare shortribs a Claude Code, creare il comando con l'avviso sonoro e attivare la regola di scrittura chiara. mcpocus è facoltativo e ha una [sezione a parte](#ridurre-il-contesto-mcp-con-mcpocus).
 
 ### Collegare shortribs
 
@@ -34,25 +37,25 @@ Con `--scope user` vale per tutti i progetti e i worktree. Le sessioni di Claude
 
 ### Avviso sonoro per iniziare a parlare
 
-tinyasr-mic non segnala quando inizia ad ascoltare. Il comando `ascolta` avvia l'ascolto e un secondo dopo fa suonare un bip tramite Windows: parla dopo il bip.
+tinyasr-mic non segnala quando inizia ad ascoltare. Il comando `listen` avvia l'ascolto e un secondo dopo fa suonare un bip tramite Windows: parla dopo il bip.
 
 ```bash
 mkdir -p ~/.local/bin
-cat > ~/.local/bin/ascolta <<'EOF'
+cat > ~/.local/bin/listen <<'EOF'
 #!/usr/bin/env bash
-# Uso: ascolta [secondi] [lingua...]
-secondi=${1:-15}
+# Usage: listen [seconds] [language...]
+seconds=${1:-15}
 shift
 [ $# -gt 0 ] || set -- it
-# 4 secondi in più: il bip arriva dopo l'avvio dell'ascolto
-tinyasr-mic --max-seconds $((secondi + 4)) "$@" &
+# 4 extra seconds: the beep plays after listening starts
+tinyasr-mic --max-seconds $((seconds + 4)) "$@" &
 pid=$!
 sleep 1
 /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -Command '[console]::beep(880,300)' </dev/null >/dev/null 2>&1 || printf '\a' >&2
 wait "$pid"
 EOF
-chmod +x ~/.local/bin/ascolta
-ascolta 5
+chmod +x ~/.local/bin/listen
+listen 5
 ```
 
 Per far capire "ascoltami" a Claude Code in ogni sessione, aggiungi la regola alle istruzioni globali:
@@ -60,13 +63,81 @@ Per far capire "ascoltami" a Claude Code in ogni sessione, aggiungi la regola al
 ```bash
 cat >> ~/.claude/CLAUDE.md <<'EOF'
 
-## Dettatura
+## Dictation
 
-Quando scrivo "ascoltami N secondi", esegui `ascolta N` con un timeout di almeno N + 30 secondi. Tratta la trascrizione come un mio messaggio. Se è vuota, dimmelo.
+When I write "ascoltami N secondi" or "listen for N seconds", run `listen N` with a timeout of at least N + 30 seconds. Treat the transcript as a message from me. If it is empty, tell me.
 EOF
 ```
 
 La regola vale dalle sessioni aperte dopo la modifica. Se non senti il bip, controlla volume e uscita audio di Windows.
+
+### Ponytail e caveman in ogni progetto
+
+Sono due plugin di Claude Code con compiti diversi: [ponytail](https://github.com/DietrichGebert/ponytail) riduce il codice scritto, [caveman](https://github.com/JuliusBrussee/caveman) accorcia le risposte. Sul PC attuale sono già installati per tutti i progetti. Su un'altra macchina:
+
+```bash
+claude plugin marketplace add DietrichGebert/ponytail
+claude plugin install ponytail@ponytail --scope user
+claude plugin marketplace add JuliusBrussee/caveman
+claude plugin install caveman@caveman --scope user
+```
+
+Con `--scope user` partono da soli in ogni nuovo progetto e passano le loro regole anche ai subagenti. Non devi richiamarli.
+
+| Quando | Comando |
+| --- | --- |
+| Prima di unire un branch | `/ponytail-review` |
+| Vuoi meno o più rigore sul codice | `/ponytail lite`, `/ponytail full`, `/ponytail ultra` |
+| Durante l'intervista vuoi spiegazioni complete | `stop caveman`, poi `/caveman` per riattivarlo |
+
+### Scrittura chiara per Claude e i suoi agenti
+
+La regola si ispira ai quattro principi della [ISO 24495-1:2023](https://www.iso.org/standard/78907.html): il lettore trova ciò che gli serve, lo individua subito, lo capisce e lo può usare. Vale per l'italiano e per l'inglese.
+
+Primo passo: scrivi la regola. Claude Code carica i file in `~/.claude/rules/` in ogni progetto.
+
+```bash
+mkdir -p ~/.claude/rules
+cat > ~/.claude/rules/plain-writing.md <<'EOF'
+## Plain writing (ISO 24495-1:2023 principles)
+
+Applies to all text meant for people, in Italian and in English: replies,
+documents, comments, commits, tickets, error messages and subagent reports.
+Do not change code, commands, logs or quotations.
+
+1. Relevant: identify who reads and what they must do. Remove the rest.
+2. Findable: put the conclusion first. Use descriptive headings, and lists
+   for parallel items.
+3. Understandable: one idea per sentence, normally 20 words or fewer. Use
+   common words, active verbs and one term per concept. Explain acronyms and
+   technical terms the reader may not know.
+4. Usable: state actions, conditions, risks and the next step. Reread the
+   text as if you were the reader.
+
+In English: use plain verbs, active voice and "you". Avoid noun strings,
+idioms and Latinate wording. "Use", not "utilise"; "to", not "in order to".
+
+In Italian:
+- Evita burocratese, nominalizzazioni e anglicismi inutili.
+- Scrivi "verifica il file", non "procedere alla verifica del file".
+
+Write in the reader's language. Accuracy comes before brevity.
+If caveman is active, cut the filler but write complete sentences.
+Never claim that a text conforms to ISO or is ISO certified.
+EOF
+```
+
+Secondo passo: passa la regola ai subagenti. Serve perché alcuni, come Explore e Plan, partono senza le istruzioni globali. Esegui questo blocco una volta sola: ogni esecuzione aggiunge un hook.
+
+```bash
+[ -f ~/.claude/settings.json ] || echo '{}' > ~/.claude/settings.json
+cp ~/.claude/settings.json ~/.claude/settings.json.bak
+jq '.hooks.SubagentStart += [{"hooks": [{"type": "command", "command":
+  "jq -Rs \"{hookSpecificOutput: {hookEventName: \\\"SubagentStart\\\", additionalContext: .}}\" ~/.claude/rules/plain-writing.md"}]}]' \
+  ~/.claude/settings.json.bak > ~/.claude/settings.json
+```
+
+Riavvia le sessioni aperte. L'unica eccezione è il subagente `web-fetch`, che ignora gli hook personali: il suo rapporto arriva comunque a Claude, che applica la regola quando ti risponde.
 
 ### Microfono in WSL
 
@@ -157,7 +228,7 @@ Esempio: `Q1 sì, Q2 no perché..., Q3 non lo so`. Un "sì" accetta la risposta 
 ### 3. Usa la voce per le risposte lunghe
 
 - **Tramite Claude:** scrivi `ascoltami 30 secondi` e parla dopo il bip.
-- **Da solo:** scrivi `! ascolta 30` nel prompt di Claude Code e parla dopo il bip. La trascrizione entra nella conversazione.
+- **Da solo:** scrivi `! listen 30` nel prompt di Claude Code e parla dopo il bip. La trascrizione entra nella conversazione.
 
 Di' il numero della domanda a parole: "domanda uno sì, domanda due no perché...". Ricontrolla nomi di file, comandi e termini inglesi, che possono uscire sbagliati.
 
@@ -207,6 +278,163 @@ e commit nella resolution. Ripeti finché non ci sono ticket pronti.
 
 Un agente si ferma anche quando i ticket rimasti sono bloccati. Quando si sbloccano, digli di riprendere.
 
+## Ridurre il contesto MCP con mcpocus
+
+[mcpocus](https://github.com/henomis/mcpocus) sta davanti a uno o più server MCP e li espone con due soli tool:
+
+- `search` trova i tool e ne restituisce i tipi TypeScript.
+- `execute` esegue uno script JavaScript che li chiama. A Claude tornano solo il valore finale e i log.
+
+Il vantaggio principale sono i **risultati intermedi**, che restano fuori dalla conversazione. Le definizioni dei tool contano meno, perché Claude Code all'avvio carica già solo i nomi e legge il resto quando serve.
+
+### I dati
+
+Misure del 31 dicembre 2026 con mcpocus v0.0.8. Come stima grezza, 4 byte valgono circa un token.
+
+| Misura | Diretto | Con mcpocus |
+| --- | --- | --- |
+| Definizioni di GitHub in sola lettura | 28 tool, 74.071 byte | 2 tool, 1.598 byte |
+| Definizioni di shortribs | 10 tool, 11.344 byte | 2 tool, 1.598 byte |
+| Contare i file "open" tra 40 JSON da 2 KB | 40 risultati, circa 167.000 byte | circa 2.500 byte, più lo script |
+| Una `search` generica su GitHub ("list issues") | non serve | 17.372 byte |
+| Una `search` con il nome esatto ("list_issues") | non serve | 2.917 byte |
+
+Le ultime due righe sono il costo da recuperare: per una chiamata sola, mcpocus può consumare più del server diretto.
+
+### Quali server metterci dietro
+
+| Server | Scelta | Perché |
+| --- | --- | --- |
+| GitHub, Sentry, Jira e altre API con molti dati | **Doppia versione** | Letture in serie e filtri con mcpocus, azioni singole e scritture dirette |
+| API di sola lettura con risposte JSON lunghe | **Solo mcpocus** | Quasi sempre serve una parte piccola dei dati |
+| shortribs | **Solo diretto** | Poche chiamate per volta, che cambiano lo stato della bacheca |
+| Context7 e altra documentazione | **Solo diretto** | Ha due tool e Claude deve leggere il testo restituito |
+| Playwright e altri browser | **Solo diretto** | Ogni passo dipende dal precedente, mcpocus scarta le immagini e due versioni aprirebbero due browser |
+| Connettori claude.ai (Gmail, Drive, Notion) | **Solo diretto** | L'accesso passa da claude.ai, mentre mcpocus accetta solo header fissi |
+| Filesystem | **Nessuno dei due** | Claude Code legge già i file e può usare script |
+
+La doppia versione conviene per tre motivi:
+
+- **Permessi:** con il server diretto approvi ogni tool per nome. Con mcpocus approvi solo `execute`, che può chiamarli tutti.
+- **Costo:** le chiamate singole evitano `search`, quelle in serie evitano i risultati intermedi.
+- **Contenuti:** immagini, audio e risorse arrivano solo dal server diretto.
+
+La versione dietro mcpocus deve essere in **sola lettura**. Se uno script fallisce a metà, le chiamate già fatte non vengono annullate.
+
+Evita la doppia versione per i server che tengono uno stato in memoria: ogni versione avvia un processo separato, quindi non lo condividono.
+
+### Installare mcpocus
+
+```bash
+GOBIN=~/.local/bin go install github.com/henomis/mcpocus/cmd/mcpocus@v0.1.0
+mcpocus -version
+```
+
+Serve Go 1.26 o successivo. Senza Go, scarica il programma dalle [release](https://github.com/henomis/mcpocus/releases).
+
+### Esempio: GitHub in doppia versione
+
+Se per GitHub ti basta il comando `gh`, non aggiungere nessun server. Altrimenti crea un comando che avvia il server ufficiale con Docker. Il token viene letto da `gh` a ogni avvio, quindi non finisce nella configurazione.
+
+```bash
+cat > ~/.local/bin/github-mcp <<'EOF'
+#!/usr/bin/env bash
+# Usage: github-mcp [server options, for example --read-only]
+GITHUB_PERSONAL_ACCESS_TOKEN=$(gh auth token) || exit 1
+export GITHUB_PERSONAL_ACCESS_TOKEN
+exec docker run -i --rm -e GITHUB_PERSONAL_ACCESS_TOKEN \
+  ghcr.io/github/github-mcp-server stdio "$@"
+EOF
+chmod +x ~/.local/bin/github-mcp
+docker pull ghcr.io/github/github-mcp-server
+
+claude mcp add --scope user github -- github-mcp
+claude mcp add --scope user github-ocus -- mcpocus \
+  -instructions "Read-only. Use it for bulk reads or to filter and aggregate data. For a single call or a write, use the github server." \
+  github-mcp --read-only
+```
+
+Il server ha gli stessi permessi del tuo accesso `gh`. Ogni sessione di Claude Code avvia due container: se non usi GitHub in un progetto, disattivali da `/mcp`.
+
+Per unire dati di più server nello stesso script, mettili dietro un solo mcpocus con `-upstream 'prefisso_=comando'`. Attenzione ai token: `-header` invia lo stesso header a **tutti** i server HTTP collegati. Usa un mcpocus separato per ogni server che richiede un token.
+
+### La skill che sceglie
+
+La skill applica soglie esplicite, nell'ordine. Le soglie sono un punto di partenza ricavato dalle misure qui sopra: correggile con i tuoi dati.
+
+```bash
+mkdir -p ~/.claude/skills/choose-mcp
+cat > ~/.claude/skills/choose-mcp/SKILL.md <<'EOF'
+---
+name: choose-mcp
+description: Chooses between the direct version of an MCP server and the one behind mcpocus (name-ocus). Use before calling an MCP server that has both versions, such as github and github-ocus, especially for bulk reads, filters, counts and comparisons.
+---
+
+# Choose between the direct server and mcpocus
+
+## Available servers
+
+| Direct | With mcpocus | Notes |
+| --- | --- | --- |
+| github | github-ocus | ocus is read-only |
+
+If a server is not in the table, use the version you find.
+
+## Decision
+
+Apply the first rule that is true:
+
+1. The operation writes, changes or deletes: **direct**.
+2. You need images, audio or resources: **direct**.
+3. You must read all the returned text, or decide after each result: **direct**.
+4. You expect at least 5 calls whose results can be filtered, counted or joined: **ocus**.
+5. You expect more than 20 KB of results and need less than a quarter of them: **ocus**.
+6. In all other cases: **direct**.
+
+If you do not know the size of the results, make one direct call with the
+lowest limit and multiply by the number of items.
+
+## How to use ocus
+
+1. Call `search` with `detail: "names"`, then with the exact tool name.
+   Generic searches return up to 10 long declarations.
+2. Write a single `execute` script that filters and returns only useful fields.
+3. Stay within the limits of each run: 30 seconds, 100 calls, 64 KB of
+   output. Calls run in sequence: split larger jobs.
+4. If the script fails twice, switch to the direct server.
+
+Before calling, state in one line the version you chose and the rule you applied.
+EOF
+```
+
+Claude la carica da solo quando la richiesta corrisponde alla descrizione. Per forzarla, scrivi `/choose-mcp` seguito dalla richiesta. Aggiungi una riga alla tabella della skill per ogni nuovo server in doppia versione.
+
+### Misurare un nuovo server
+
+Questo comando conta i tool e il peso delle loro definizioni:
+
+```bash
+cat > ~/.local/bin/mcp-measure <<'EOF'
+#!/usr/bin/env bash
+# Usage: mcp-measure command [arguments...]
+{
+  echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"measure","version":"1"}}}'
+  echo '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+  echo '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
+  sleep 10
+} | "$@" 2>/dev/null | jq -c 'select(.id == 2) | {tools: (.result.tools | length), bytes: (.result.tools | tojson | utf8bytelength)}'
+EOF
+chmod +x ~/.local/bin/mcp-measure
+mcp-measure shortribs mcp
+mcp-measure mcpocus shortribs mcp
+```
+
+Le definizioni da sole non bastano per decidere. Esegui la stessa richiesta reale in due sessioni nuove, una per versione, e confronta `/context` alla fine. Tieni la doppia versione solo se mcpocus vince su un lavoro che fai spesso, e aggiorna le soglie della skill.
+
+### L'alternativa integrata
+
+Claude Code ha un proprio [Code Mode](https://code.claude.com/docs/en/code-mode) sperimentale, spento di norma. Si attiva avviando `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 claude` e fa un lavoro simile, senza server aggiuntivi. Se lo adotti, verifica se mcpocus ti serve ancora. mcpocus resta utile con altri agenti o se non vuoi dipendere da una funzione che può cambiare.
+
 ## Problemi comuni e limiti
 
 | Problema | Cosa fare |
@@ -216,7 +444,9 @@ Un agente si ferma anche quando i ticket rimasti sono bloccati. Quando si sblocc
 | shortribs risponde "no default database" | Sei fuori da un repository git |
 | shortribs risponde "already holds ticket" | Due agenti hanno lo stesso nome, o uno non ha chiuso il suo ticket |
 | Un agente si è chiuso con un ticket in mano | `shortribs ticket release <id>`: le prenotazioni non scadono |
+| mcpocus non trova un tool aggiunto da poco | Riavvia la sessione: l'elenco dei tool viene letto solo all'avvio |
+| mcpocus non si collega | Avvia a mano il comando dopo `--`: mcpocus si chiude se anche un solo server collegato non risponde |
 
 - **shortribs:** un ticket chiuso non si riapre e la bacheca non finisce nei commit. Le decisioni durature vanno nei file del progetto.
 - **Privacy:** la voce resta sul PC, ma il testo trascritto nella chat arriva ad Anthropic come ogni messaggio.
-- **Dettatura in cicoria:** il sito di tinyasr-mic cita l'opzione `dictate_command`, ma cicoria v0.8.0 non la contiene. Per ora usa `ascolta`.
+- **Dettatura in cicoria:** il sito di tinyasr-mic cita l'opzione `dictate_command`, ma cicoria v0.8.0 non la contiene. Per ora usa `listen`.
