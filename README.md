@@ -398,7 +398,7 @@ Il vantaggio principale sono i **risultati intermedi**, che restano fuori dalla 
 
 ### I dati
 
-Misure del 31 dicembre 2026 con mcpocus v0.0.8. Come stima grezza, 4 byte valgono circa un token.
+Misure del 31 dicembre 2026 con la v0.0.8. Come stima grezza, 4 byte valgono circa un token.
 
 | Misura | Diretto | Con mcpocus |
 | --- | --- | --- |
